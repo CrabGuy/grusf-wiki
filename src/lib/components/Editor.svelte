@@ -14,8 +14,18 @@
 		base,
 		baseContent,
 		isNew,
-		useDraft = false
-	}: { id: string; initial: string; base: SaveBase; baseContent: string; isNew: boolean; useDraft?: boolean } = $props();
+		useDraft = false,
+		ontext
+	}: {
+		id: string;
+		initial: string;
+		base: SaveBase;
+		baseContent: string;
+		isNew: boolean;
+		useDraft?: boolean;
+		/** Called with the text as it is typed (debounced like the preview). */
+		ontext?: (text: string) => void;
+	} = $props();
 
 	// svelte-ignore state_referenced_locally -- the editor is keyed by page id, initial is read once
 	let text = $state(initial);
@@ -45,6 +55,7 @@
 		const timer = setTimeout(() => (previewText = t), previewText ? 200 : 0);
 		return () => clearTimeout(timer);
 	});
+	$effect(() => ontext?.(previewText));
 
 	// ---------------------------------------------------------------- drafts
 	onMount(() => {

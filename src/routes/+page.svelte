@@ -57,6 +57,7 @@
 				<span class="icon">{today ? 'edit_note' : 'add'}</span>
 				{today ? 'Continua il verbale' : 'Scrivi il verbale di oggi'}
 			</button>
+			<button class="btn text" onclick={() => ui.newMeeting()}>Di un altro giorno</button>
 			<a class="btn text" href={href('/verbali')}>Tutti i verbali</a>
 		</div>
 	</section>

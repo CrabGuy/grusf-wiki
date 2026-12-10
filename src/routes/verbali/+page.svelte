@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import {
 		MEETINGS_NS,
 		START_PAGE,
 		editHref,
 		formatDate,
-		meetingId,
 		pageHref,
 		pageIndex,
 		search,
@@ -13,12 +11,9 @@
 		todaysMeeting
 	} from '#lib/wiki.svelte.ts';
 	import { ui } from '#lib/ui.svelte.ts';
-	import Dialog from '#lib/components/Dialog.svelte';
 
 	let q = $state('');
 	let hits = $state<Map<string, string> | null>(null);
-	let dateOpen = $state(false);
-	let date = $state(new Date().toISOString().slice(0, 10));
 
 	const today = $derived(pageIndex.loaded ? todaysMeeting() : undefined);
 
@@ -56,12 +51,6 @@
 		const esc = s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 		return esc.replace(/⟦/g, '<mark>').replace(/⟧/g, '</mark>');
 	}
-
-	function createForDate() {
-		dateOpen = false;
-		const [y, m, d] = date.split('-').map(Number);
-		goto(editHref(meetingId(new Date(y, m - 1, d)), '?template=verbale'));
-	}
 </script>
 
 <svelte:head><title>Verbali · GRUSF Wiki</title></svelte:head>
@@ -78,7 +67,7 @@
 			</p>
 		</div>
 		<div class="actions">
-			<button class="btn outlined" onclick={() => (dateOpen = true)}><span class="icon">calendar_month</span> Altra data</button>
+			<button class="btn outlined" onclick={() => ui.newMeeting()}><span class="icon">calendar_month</span> Altra data</button>
 			<button class="btn filled" onclick={() => ui.meetingToday()}>
 				<span class="icon">{today ? 'edit_note' : 'add'}</span>
 				{today ? 'Continua quello di oggi' : 'Nuovo verbale'}
@@ -134,17 +123,6 @@
 <button class="fab" onclick={() => ui.meetingToday()}>
 	<span class="icon">{today ? 'edit_note' : 'add'}</span> {today ? 'Oggi' : 'Nuovo verbale'}
 </button>
-
-<Dialog bind:open={dateOpen} title="Verbale di un altro giorno" icon="calendar_month">
-	<div class="field">
-		<label for="mdate">Data della riunione</label>
-		<input id="mdate" type="date" bind:value={date} />
-	</div>
-	{#snippet actions()}
-		<button class="btn text" onclick={() => (dateOpen = false)}>Annulla</button>
-		<button class="btn filled" onclick={createForDate} disabled={!date}>Crea</button>
-	{/snippet}
-</Dialog>
 
 <style>
 	.narrow {

@@ -14,6 +14,7 @@
 	import Snackbar from '#lib/components/Snackbar.svelte';
 	import SearchBar from '#lib/components/SearchBar.svelte';
 	import NewPageDialog from '#lib/components/NewPageDialog.svelte';
+	import MeetingDateDialog from '#lib/components/MeetingDateDialog.svelte';
 	import SyncStatus from '#lib/components/SyncStatus.svelte';
 
 	let { children }: LayoutProps = $props();
@@ -178,6 +179,7 @@
 		</div>
 	</div>
 	<NewPageDialog bind:open={ui.newPageOpen} ns={ui.newPageNs} />
+	<MeetingDateDialog />
 {/if}
 
 <Snackbar />

@@ -141,6 +141,34 @@ export function extractTitle(id: string, text: string): string {
 	return name.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
+const IT_MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+// "27 ottobre 2026", "1º dicembre 2026", "MARTEDÌ 27 OTTOBRE 2026"
+const LONG_DATE = new RegExp(`(?<!\\d)(\\d{1,2})[ \\t]*[º°]?[ \\t]+(${IT_MONTHS.join('|')})[ \\t]+(\\d{4})(?!\\d)`, 'gi');
+// "10/06/2026", "1-6-2026", "1.6.2026"
+const NUM_DATE = /(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?!\d)/g;
+
+/**
+ * Date of a verbale as written at the top of its text (heading or "Data:" line), in local time.
+ * Only the first lines are looked at, so dates mentioned further down don't count.
+ */
+export function verbaleDateFromText(text: string): Date | null {
+	const head = text
+		.split('\n')
+		.filter((l) => l.trim())
+		.slice(0, 3)
+		.join('\n')
+		.slice(0, 600);
+	const found: { at: number; date: Date }[] = [];
+	const add = (at: number, y: number, m: number, d: number) => {
+		const date = new Date(y, m - 1, d);
+		if (y >= 1900 && y <= 2200 && date.getMonth() === m - 1 && date.getDate() === d) found.push({ at, date });
+	};
+	for (const m of head.matchAll(LONG_DATE)) add(m.index!, Number(m[3]), IT_MONTHS.indexOf(m[2].toLowerCase()) + 1, Number(m[1]));
+	for (const m of head.matchAll(NUM_DATE)) add(m.index!, Number(m[4]), Number(m[3]), Number(m[1]));
+	found.sort((a, b) => a.at - b.at);
+	return found[0]?.date ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Changelog (DokuWiki `.changes` format)
 // date \t ip \t type \t id \t user \t summary \t extra \t sizechange
