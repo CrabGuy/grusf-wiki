@@ -17,6 +17,7 @@ import {
 	idToPath,
 	mediaPath,
 	thumbPath,
+	verbaleDateFromText,
 	wantsThumb
 } from '../../supabase/functions/_shared/wiki-core';
 
@@ -73,6 +74,19 @@ export function paramToId(param: string | undefined): string {
 
 // ------------------------------------------------------------- page index
 
+type DateCache = Record<string, { rev: number; date: string | null }>;
+const DATES_KEY = 'grusf-verbali-dates';
+
+function readDateCache(): DateCache {
+	try {
+		return JSON.parse(localStorage.getItem(DATES_KEY) ?? '{}') ?? {};
+	} catch {
+		return {};
+	}
+}
+
+const isMeeting = (p: { id: string }) => getNs(p.id) === MEETINGS_NS && p.id !== `${MEETINGS_NS}:${START_PAGE}`;
+
 class PageIndex {
 	#server = $state<PageMeta[]>([]);
 	loaded = $state(false);
@@ -97,6 +111,48 @@ class PageIndex {
 		if (error) throw error;
 		this.#server = data ?? [];
 		this.loaded = true;
+		this.datesLoaded = this.#loadDates().catch(() => {});
+	}
+
+	/** Dates written in the verbali (`{ id: { rev, date } }`), cached on the device by revision. */
+	#dates = $state.raw<DateCache>(readDateCache());
+	/** Settles when the dates of the last loaded index are known. */
+	datesLoaded: Promise<void> = Promise.resolve();
+	#datesRun = 0;
+
+	/** Read the date of the verbali whose revision isn't cached yet; drop pages that are gone. */
+	async #loadDates() {
+		const run = ++this.#datesRun;
+		const pages = this.#server.filter(isMeeting);
+		const next: DateCache = {};
+		const missing: string[] = [];
+		for (const p of pages) {
+			const c = this.#dates[p.id];
+			if (c?.rev === p.rev) next[p.id] = c;
+			else missing.push(p.id);
+		}
+		for (let i = 0; i < missing.length; i += 100) {
+			const { data, error } = await supabase.from('pages').select('id, rev, content').in('id', missing.slice(i, i + 100));
+			if (error) throw error;
+			for (const r of data ?? []) {
+				const d = verbaleDateFromText(r.content ?? '');
+				next[r.id] = { rev: r.rev, date: d ? isoDate(d) : null };
+			}
+		}
+		if (run !== this.#datesRun) return;
+		this.#dates = next;
+		try {
+			localStorage.setItem(DATES_KEY, JSON.stringify(next));
+		} catch {
+			/* storage unavailable */
+		}
+	}
+
+	/** Date of a verbale: the one written at its top (a local unsynced version wins), else the one in its id. */
+	meetingDateOf(id: string): Date | null {
+		const local = sync.latest(id);
+		const written = local ? verbaleDateFromText(local.content) : this.#dates[id]?.date ? meetingDate(this.#dates[id].date!) : null;
+		return written ?? meetingDate(id);
 	}
 
 	exists = (id: string) => this.ids.has(id);
@@ -127,12 +183,13 @@ class PageIndex {
 		return this.pages.filter((p) => p.id.startsWith(prefix));
 	}
 
-	get meetings() {
-		return this.pages
-			.filter((p) => getNs(p.id) === MEETINGS_NS && p.id !== `${MEETINGS_NS}:${START_PAGE}`)
-			.map((p) => ({ ...p, date: meetingDate(p.id) }))
-			.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0) || b.id.localeCompare(a.id));
-	}
+	/** Verbali, most recent meeting first. */
+	meetings = $derived(
+		this.pages
+			.filter(isMeeting)
+			.map((p) => ({ ...p, date: this.meetingDateOf(p.id) }))
+			.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0) || b.id.localeCompare(a.id))
+	);
 
 	get recent() {
 		return [...this.pages].sort((a, b) => b.rev - a.rev);
@@ -411,10 +468,12 @@ export function meetingId(date: Date): string {
 	for (let n = 2; ; n++) if (!pageIndex.exists(`${base}_${n}`)) return `${base}_${n}`;
 }
 
-/** Today's verbale if it already exists. */
+/** Today's verbale if it already exists: named after today, or with today's date written in it. */
 export function todaysMeeting(): PageMeta | undefined {
-	const today = `${MEETINGS_NS}:${isoDate(new Date())}`;
-	return pageIndex.get(`${today}_rt`) ?? pageIndex.get(today);
+	const today = isoDate(new Date());
+	const isToday = (m: { date: Date | null }) => !!m.date && isoDate(m.date) === today;
+	const byId = [`${MEETINGS_NS}:${today}_rt`, `${MEETINGS_NS}:${today}`].map((id) => pageIndex.meetings.find((m) => m.id === id));
+	return byId.find((m) => m && isToday(m)) ?? pageIndex.meetings.find(isToday);
 }
 
 // Verbali are written by different people: "Presenti:", "**Presenti**:", "**PRESENTI**:",
@@ -431,6 +490,7 @@ export function attendeesOf(text: string): string {
  * already filled in so whoever writes it only has to adjust them.
  */
 export async function meetingTemplate(date: Date): Promise<string> {
+	await pageIndex.datesLoaded;
 	const before = pageIndex.meetings.filter((m) => m.date && m.date < new Date(isoDate(date) + 'T00:00'));
 	const prev = before.find((m) => /_rt(_\d+)?$/.test(m.id)) ?? before[0];
 	const attendees = prev ? attendeesOf((await getPage(prev.id))?.content ?? '') : '';

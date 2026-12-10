@@ -18,7 +18,11 @@ exported back at any time.
 - **Meeting minutes first**: "Scrivi il verbale di oggi" creates a ready-made page
   (`verbali:YYYY-MM-DD_rt`, same heading and `**PRESENTI**:` line as the existing minutes) with the previous
   meeting's attendees already filled in.
-  If the minutes for today already exist, the same button reopens them.
+  If the minutes for today already exist, the same button reopens them; "Di un altro giorno" (and the **+** next
+  to Verbali) asks for the meeting day first, for minutes written up later.
+  The date shown and used for sorting is the one written in the first lines of the page (heading or the next two lines: `27 ottobre 2026`,
+  `**VERBALE RT MARTEDÌ 27 OTTOBRE 2026**`, `Data: 27/10/2026`), so editing it there changes it; pages without one
+  use the date in their id. Dates are read once per revision and cached on the device.
 - Editor with toolbar, live preview, automatic list continuation, Tab indent, Ctrl+S / Ctrl+B / Ctrl+I / Ctrl+K,
   **paste or drag images** to upload them, and local draft autosave.
 - **Instant, offline-friendly saving**: a save shows up right away and syncs in the background. Without a
